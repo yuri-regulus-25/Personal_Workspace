@@ -62,30 +62,67 @@ $memorySet = 5
 .\scripts\play.ps1 -Device dmm -Idol $idol -MainAttr Da -SupportSet $supportSet -MemorySet $memorySet -Tag hif-rules-01 -RunHifArgs '--no-llm'
 ```
 
-### Ollamaのみで起動
+### OllamaでローカルLLMを使う
 
-1. [OllamaのWindows版](https://ollama.com/download/windows)を導入して起動し、ローカルモデルを取得する。モデル取得時にはネット接続が必要。まず `qwen3.5:9b`、GPUメモリや速度が厳しければ `qwen3.5:4b`、比較用に `gemma4:12b`。いずれも画像入力対応。クラウド版のタグは使わない。
-2. PowerShellで以下を実行する。`ollama` はローカル接続用のダミー文字列。外部サービスのキーは不要。`/v1/models` にモデル名が表示されることを確認する。
+ゲームの操作はhiro、モデルの実行はOllamaが担当する。下の構成では、hiroは同じPCの `127.0.0.1` に問い合わせる。外部LLMのアカウントやAPIキーは不要。Ollama本体とモデルを取得する間はネット接続が必要。
+
+#### 1. Ollamaを入れてモデルを取得する
+
+1. [OllamaのWindows版](https://ollama.com/download/windows)を開き、Windows向けインストーラーをダウンロードして実行する。インストール後に起動していなければ、スタートメニューから「Ollama」を開く。起動後はバックグラウンドで動く。
+2. スタートメニューから新しくPowerShellを開く。下のコマンドを上から1行ずつ実行する。`pull` は数GBのダウンロードなので完了まで待つ。
 
 ```powershell
+ollama --version
 ollama pull qwen3.5:9b
+ollama list
+```
+
+`ollama list` に `qwen3.5:9b` が出れば取得完了。重い場合は `ollama pull qwen3.5:4b` で軽いモデルを取得し、以降のモデル名もすべて `qwen3.5:4b` に置き換える。どちらも画像入力対応。ここではローカルモデルのタグを使う。
+
+#### 2. hiroの画面に接続先を入れる
+
+1. hiroが未導入なら、[Releases](https://github.com/matto49/hiro-gakumas-hero/releases) の `desktop-v*` からWindows用インストーラーを取得する。インストールして「初星助手」を開き、初回の環境準備が終わるまで待つ。
+2. 初星助手でモデル設定を開き、プロバイダーにカスタム（`custom`）を選ぶ。次の3項目を入力して保存する。
+
+| 項目 | 入れる値 |
+|---|---|
+| Base URL（接続先） | `http://127.0.0.1:11434/v1` |
+| モデル名 | `qwen3.5:9b` |
+| APIキー | `ollama` |
+
+キー欄の `ollama` はhiroの必須入力欄を埋めるためのダミー文字列。Base URLは `/v1` まで入れる。設定画面でモデルの接続テストを実行し、モデルから応答が出れば接続成功。初回はモデルの読み込みで時間がかかることがある。
+
+#### 3. 日本語DMM版で1周だけ試す
+
+1. MaaGakumasuの実行中タスクを停止し、DMM版を起動してホーム画面を表示する。
+2. hiroの起動画面でDMM版を指定する。N.I.A PRO、Pアイドル、サポカ・メモリー編成を選び、まず1周実行する。N.I.Aの画面で止まった場合は、どの場面か控えてから手動で進める。ローカルLLMがつながっていても、認識や処理が未対応の画面では途中停止することがある。
+3. 接続テストはモデル応答の確認。1周の成功は、ホームから開始して育成結果まで進み、手動介入の有無を記録して判断する。
+
+| 困ったとき | 確認すること |
+|---|---|
+| `ollama` が見つからない | インストール完了後にPowerShellを閉じて開き直す |
+| 接続できない | スタートメニューからOllamaを開き、URLと `/v1` を確認する |
+| モデルが見つからない | `ollama list` の名前と設定欄の名前を照合する |
+| 推論が遅い、タイムアウトする | `qwen3.5:4b` に切り替えて接続テストをやり直す。hiroのOpenAI互換接続は既定60秒 |
+
+#### PowerShellで起動する場合
+
+上の「導入」で用意した、管理者PowerShellと `$hiroPython`・編成変数を使う。次の設定を入れた同じウィンドウで起動する。
+
+```powershell
 $env:OPENAI_BASE_URL = 'http://127.0.0.1:11434/v1'
 $env:OPENAI_API_KEY = 'ollama'
 $env:NO_PROXY = 'localhost,127.0.0.1'
 $env:HIRO_LLM = 'openai:qwen3.5:9b'
 Invoke-RestMethod -Uri "$env:OPENAI_BASE_URL/models" |
     Select-Object -ExpandProperty data | Select-Object -ExpandProperty id
-```
 
-3. 上と同じ条件でN.I.A PROを実行する。初PRO／MASTERも同じモデルで試せる。未知画面の画像判断を切りたい回だけ、起動前に `$env:HIRO_RESCUE_LLM = '0'` を設定する。GUIの場合はモデル設定をカスタムにして、同じURLとモデル名（`qwen3.5:9b`）、キー欄に `ollama` を入れる。
-
-```powershell
 & $hiroPython -m hiro.runtime.nia_sample new --idol $idol --difficulty pro --support-set $supportSet --memory-set $memorySet --llm $env:HIRO_LLM --trace nia-pro-local-01
 ```
 
-H.I.Fをローカルモデルで試すときは `play.ps1` に `-Llm $env:HIRO_LLM` を明示し、`--no-llm` を外す。スクリプトの既定モデルはCodex。ローカルモデルの応答が60秒を超える場合は、停止位置、タイムアウト、GPU負荷を控えて小さいモデルと比較する。
+初 PRO／MASTERなら `hiro.runtime.hajime` に変更し、`--difficulty pro` または `--difficulty master` を指定する。H.I.Fで `play.ps1` を使う場合は `-Llm $env:HIRO_LLM` を明示し、`--no-llm` を外す。スクリプトの既定プロバイダーはCodex。
 
-[hiroの導入と実機結果](https://github.com/matto49/hiro-gakumas-hero/blob/8e3f31273638c1e1f324558ffa5f1b3c47ec7b1c/README.md) · [OllamaのローカルAPI](https://docs.ollama.com/api/openai-compatibility) · [モデル一覧](https://ollama.com/library/qwen3.5)
+[OllamaのWindows手順](https://docs.ollama.com/windows) · [ローカルAPI](https://docs.ollama.com/api/openai-compatibility) · [モデル一覧](https://ollama.com/library/qwen3.5) · [hiroのLLM接続実装](https://github.com/matto49/hiro-gakumas-hero/blob/8e3f31273638c1e1f324558ffa5f1b3c47ec7b1c/src/hiro/brain/llm.py#L341)
 
 ## 耐久試験の進め方
 
